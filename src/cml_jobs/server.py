@@ -19,6 +19,7 @@ STATIC_FILES = {
     "index.html": ("index.html", "text/html; charset=utf-8"),
     "static/app.css": ("app.css", "text/css; charset=utf-8"),
     "static/app.js": ("app.js", "text/javascript; charset=utf-8"),
+    "static/vendor/bootstrap.min.css": ("vendor/bootstrap.min.css", "text/css; charset=utf-8"),
 }
 
 

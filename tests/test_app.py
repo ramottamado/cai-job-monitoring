@@ -51,7 +51,8 @@ def project_ids(app, user):
     return sorted(p["id"] for p in json.loads(body)["projects"])
 
 
-@pytest.mark.parametrize("path", ["/", "/static/app.js", "/static/app.css", "/api/projects", "/api/config",
+@pytest.mark.parametrize("path", ["/", "/static/app.js", "/static/app.css", "/static/vendor/bootstrap.min.css",
+                                  "/api/projects", "/api/config",
                                   "/api/projects/p1/jobs", "/api/projects/p1/usage", "/nope"])
 def test_signed_out_sees_nothing(app, path):
     assert get(app + path) == (401, b"")
@@ -65,6 +66,8 @@ def test_health_is_public(app):
 def test_owner_sees_own_and_public_projects(app):
     assert get(app + "/", "ana")[0] == 200
     assert get(app + "/static/app.js", "ana")[0] == 200
+    status, css = get(app + "/static/vendor/bootstrap.min.css", "ana")
+    assert status == 200 and b"Bootstrap  v5.3.9" in css
     assert project_ids(app, "ana") == ["p1", "p2"]
     status, body = get(app + "/api/projects/p1/jobs", "ana")
     data = json.loads(body)

@@ -3,7 +3,7 @@
 A small local web UI for the **Cloudera Machine Learning / Cloudera AI (CAI) API v2**. The user searches for a project; selecting it shows the project's job dependency graph, all its jobs, and all its job runs.
 
 ## Layout (uv project, Python >=3.12, standard library only at runtime)
-- `src/cml_jobs/`: `config.py` (env settings), `client.py` (API v2 client), `auth.py` (visitor check), `projects.py` (projects/jobs/runs/usage links), `server.py` (HTTP), `static/` (index.html, app.css, app.js; relative URLs only)
+- `src/cml_jobs/`: `config.py` (env settings), `client.py` (API v2 client), `auth.py` (visitor check), `projects.py` (projects/jobs/runs/usage links), `server.py` (HTTP), `static/` (index.html, app.css, app.js, `vendor/bootstrap.min.css`; relative URLs only)
 - `deploy/apps.json` + `deploy/app_launcher.py`: CAI Application (subdomain `jobs-browser`, public). Redeploy: commit files, `cai_apps.py restart jobs-browser`
 - `tests/`: `mock_cml.py` (fake CML on :9999, expects `Bearer testkey`; projects p1 private/ana + collaborator carol, p2 public, p3 private/dina) and pytest tests
 
@@ -39,7 +39,9 @@ Local JSON routes used by the UI:
 | `/api/config` | configured host + signed-in username |
 | `/health` | liveness, no auth (polling endpoint) |
 
-**Frontend** (vanilla JS in `static/`):
+**Frontend** (vanilla JS in `static/`, styled with **Bootstrap 5.3.9 CSS**):
+- Bootstrap is vendored at `static/vendor/bootstrap.min.css` (+ `bootstrap.LICENSE`), checked against npm's sha512, source-map line removed. No CDN; Bootstrap JS is not used (the UI's own JS covers every interaction). To upgrade: fetch the npm tarball, verify `dist.integrity`, copy `dist/css/bootstrap.min.css`.
+- Bootstrap components: navbar, list-group (projects), cards (each section), `table table-sm table-hover`, `form-select-sm`, pill badges (`text-bg-success/danger/primary/warning/secondary` by status), spinners, `alert-danger`. `app.css` holds only what Bootstrap lacks: the collapsible grid layout, the fixed jobs-table columns and the SVG graph. Graph/legend colours use Bootstrap's hex values (`VARIANT_HEX` in app.js).
 - Left sidebar: search with a 300 ms debounce. It can be collapsed with the header button or the `[` key; the collapsed state is saved in localStorage. The selected project is kept in the URL hash (`#<project_id>`) so a reload reopens it. With no project selected, the sidebar is always open.
 - Project view, top to bottom: project name (with an open-in-CAI icon) → **Job dependencies** → **Jobs** table → **Job runs** table.
 - Dependency graph: hand-built SVG in `renderDeps()`. A job has at most one `parent_id`, so the dependencies form a set of trees, laid out left to right (depth = column, parents centred on their children). Each box has a status-coloured bar (last run status). Jobs without dependencies are shown as clickable tags under the graph. Clicking a job highlights it and its arrows, filters the runs table to that job and scrolls to it. The graph has a max height of 70vh and scrolls inside its box.
@@ -55,7 +57,9 @@ Local JSON routes used by the UI:
 - **Access stays as: `Remote-User` + one dedicated app key + per-visitor filtering** (2026-12-03). The login cookie was checked twice and never reaches the app. Letting users paste their own API key was offered and the user declined it.
 
 ## Testing
-No real CML in dev; `uv run pytest` runs the app against `tests/mock_cml.py` (signed-out → empty 401, per-visitor project filtering, hidden → 404, run links). UI was earlier checked with Playwright + Chrome.
+No real CML in dev; `uv run pytest` runs the app against `tests/mock_cml.py` (signed-out → empty 401, per-visitor project filtering, hidden → 404, run links, static files).
+
+UI check (headless Chromium via Playwright, kept out of the project): the runtime image lacks Chromium's system libraries and there's no root. What works: `uv run --no-project --with playwright python -m playwright install chromium-headless-shell` with `PLAYWRIGHT_BROWSERS_PATH` in a temp dir; `apt-get download` the libs (libnspr4 libnss3 libatk1.0-0t64 libatk-bridge2.0-0t64 libxcomposite1 libxdamage1 libatspi2.0-0t64) using `-o Dir::State::Lists=<tmp> -o Dir::Cache=<tmp> -o Debug::NoLocking=1` after an `apt-get update` with the same options (the image's internal mirror doesn't resolve, archive.ubuntu.com does); `dpkg-deb -x` them and set `LD_LIBRARY_PATH`. Run the app locally with `env -u CDSW_APP_PORT CML_PORT=8101` and send `Remote-User: ana` via `extra_http_headers`. Last checked 2026-12-03 at 1400/1920 px, sidebar open and collapsed: no JS errors.
 
 ## Not yet checked against a real workspace
 - The exact format of usage `workload_url` and whether usage `id` equals the job run `id`. If links misbehave, look at `/api/projects/{id}/usage`.
