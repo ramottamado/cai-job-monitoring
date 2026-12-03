@@ -51,6 +51,7 @@ Local JSON routes used by the UI:
 - Run links and the project link stay.
 - The dependency graph is **not pinned/sticky** and **cannot be hidden**; it sits at the top and scrolls normally. (Both were tried earlier and the user removed them.)
 - The jobs table columns were tuned at the user's request (Script and Runtime wider, Type/Schedule narrower).
+- **No role detection (MLAdmin / MLUser / MLBusinessUser)**: the user dropped it (2026-12-03). What was found: API v2 user objects hold only username/name/email; `Remote-User-Perm` is the visitor's permission on the app's project (`RW` for an MLAdmin), not the role; the API v1 user record (`/api/v1/users/{name}`, Basic auth with a v1 key) has `business_user` (MLBusinessUser detectable) but no admin flag as seen by a non-admin key. Admin-only endpoints were not tried.
 - **Access stays as: `Remote-User` + one dedicated app key + per-visitor filtering** (2026-12-03). The login cookie was checked twice and never reaches the app. Letting users paste their own API key was offered and the user declined it.
 
 ## Testing
