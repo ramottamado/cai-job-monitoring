@@ -21,6 +21,10 @@ main { overflow: auto; min-width: 0; }
 .table th { font-size: .75rem; font-weight: 600; color: var(--bs-secondary-color); white-space: nowrap;
             position: sticky; top: 0; background: var(--bs-tertiary-bg); }
 .table td { white-space: nowrap; }
+/* table cells inside cards: roomier than table-sm, outer columns aligned with the card header's 1rem */
+.card .table > :not(caption) > * > * { padding: .5rem .75rem; }
+.card .table > :not(caption) > * > *:first-child { padding-left: 1rem; }
+.card .table > :not(caption) > * > *:last-child { padding-right: 1rem; }
 .table td.wrap { white-space: normal; overflow-wrap: anywhere; min-width: 110px; max-width: 320px; }
 
 /* jobs table: fixed column proportions (see <colgroup>), long values clipped with a hover tooltip */
