@@ -1,0 +1,18 @@
+{
+  "runtime_match": "pbj-workbench-python3.12-standard",
+  "apps": [
+    {
+      "name": "CML Jobs Browser",
+      "subdomain": "jobs-browser",
+      "script": "job-monitoring/deploy/app_launcher.py",
+      "cpu": 1,
+      "memory": 2,
+      "description": "Browse projects, job dependencies and runs. Public URL; visitors must be signed in to CAI.",
+      "bypass_authentication": true,
+      "env": {
+        "CML_HOST": "https://${CDSW_DOMAIN}",
+        "CDSW_APP_POLLING_ENDPOINT": "/health"
+      }
+    }
+  ]
+}

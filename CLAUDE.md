@@ -2,23 +2,28 @@
 
 A small local web UI for the **Cloudera Machine Learning / Cloudera AI (CAI) API v2**. The user searches for a project; selecting it shows the project's job dependency graph, all its jobs, and all its job runs.
 
-## Hard requirements (from the user)
-- **Python 3.12**, **one single script**: `cml_jobs_ui.py`
-- Serves on **127.0.0.1, port 8100**
-- Standard library only (no pip installs); the UI is plain HTML/CSS/JS embedded in the script as `INDEX_HTML`, with no CDN or external assets
-- Built from the CML API v2 Swagger spec (`swagger.json`, Swagger 2.0, no `host` field, Bearer API-key auth)
+## Layout (uv project, Python >=3.12, standard library only at runtime)
+- `src/cml_jobs/`: `config.py` (env settings), `client.py` (API v2 client), `auth.py` (visitor check), `projects.py` (projects/jobs/runs/usage links), `server.py` (HTTP), `static/` (index.html, app.css, app.js; relative URLs only)
+- `deploy/apps.json` + `deploy/app_launcher.py`: CAI Application (subdomain `jobs-browser`, public). Redeploy: commit files, `cai_apps.py restart jobs-browser`
+- `tests/`: `mock_cml.py` (fake CML on :9999, expects `Bearer testkey`; projects p1 private/ana + collaborator carol, p2 public, p3 private/dina) and pytest tests
 
 ## Run
 ```bash
-export CML_HOST=https://ml-xxxx.your-cml-domain   # workspace base URL
-export CML_API_KEY=<API v2 key>
-python3.12 cml_jobs_ui.py                         # open http://127.0.0.1:8100
+uv sync
+CML_AUTH_MODE=server-key CML_HOST=https://<cai-domain> CML_API_KEY=<key> uv run cml-jobs   # local, http://127.0.0.1:8100
+uv run pytest
 ```
-Optional env vars: `CML_VERIFY_SSL=false` (self-signed certs), `CML_CA_BUNDLE`, `CML_MAX_RUNS` (runs fetched per job, default 500), `CML_USAGE_LIMIT` (usage records scanned per project, default 5000). Inside a CML session it falls back to `CDSW_API_URL` / `CDSW_DOMAIN` and `CDSW_APIV2_KEY`.
+Env: `CML_API_KEY` (required: the app's dedicated API v2 key, set on the CAI app as a secret), `CML_HOST` (falls back to `CDSW_API_URL`/`CDSW_DOMAIN`), `CML_AUTH_MODE` (`proxy-user` default | `server-key` for local use), `CML_INCLUDE_ALL_PROJECTS` (true only for an admin key), `CML_VERIFY_SSL`, `CML_CA_BUNDLE`, `CML_MAX_RUNS`, `CML_USAGE_LIMIT`, port from `CDSW_APP_PORT` / `CML_PORT` (default 8100).
 
-## Architecture (all in `cml_jobs_ui.py`)
+## Public app + auth (important)
+The CAI app has `bypass_authentication: true`, so the app checks login itself (`auth.py`):
+- **Who:** CAI's proxy adds `Remote-User` (username) and `Remote-User-Perm` only for visitors signed in to CAI, and strips client-sent copies (verified on this workspace, 2026-12-03). No `Remote-User` → **empty 401** on every path except `/health`.
+- **Why not the visitor's own credentials:** verified that CAI's login cookie is *not* sent to `jobs-browser.<domain>` (only analytics cookies arrive), so cookie forwarding cannot work. Don't retry it.
+- **What they see:** the app calls CAI with its own key and shows only projects the visitor owns, is a direct collaborator on (`/projects/{id}/collaborators`, cached 60 s), or that are `public`. Hidden projects answer 404 like missing ones. Team-only access is not recognised (no API to list a team's users), so it fails closed. The key's own reach is the upper bound: a non-admin key only sees its owner's projects.
+
+## Architecture
 **Python backend** (`ThreadingHTTPServer`), which calls CML with `urllib`:
-- `api_get` / `api_get_all`: Bearer auth; `api_get_all` follows `next_page_token` (page_size 100)
+- `CmlClient.get` / `get_all`: Bearer auth; `get_all` follows `next_page_token` (page_size 100)
 - `search_projects(term)` → `GET /api/v2/projects?search_filter={"name": term}&include_public_projects=true&sort=name`
 - `project_jobs(id)` → `GET /api/v2/projects/{id}`, `/projects/{id}/jobs`, then `/projects/{id}/jobs/{job_id}/runs?sort=-created_at` for each job (8 threads in parallel)
 - `usage_links(...)` → `GET /api/v2/usage?search_filter={"project_name": name}`; matches each usage record to a job run by `id`, or failing that by job name + `created_at` within 120 s; ignores records whose `project_info.slug` differs. Gives run links (`workload_url`) and the project link (`project_info.html_url`).
@@ -31,9 +36,10 @@ Local JSON routes used by the UI:
 | `/api/projects?q=` | project search |
 | `/api/projects/{id}/jobs` | project + jobs + runs + links (one call) |
 | `/api/projects/{id}/usage` | raw usage records (debug) |
-| `/api/config` | shows the configured host |
+| `/api/config` | configured host + signed-in username |
+| `/health` | liveness, no auth (polling endpoint) |
 
-**Frontend** (vanilla JS in `INDEX_HTML`):
+**Frontend** (vanilla JS in `static/`):
 - Left sidebar: search with a 300 ms debounce. It can be collapsed with the header button or the `[` key; the collapsed state is saved in localStorage. The selected project is kept in the URL hash (`#<project_id>`) so a reload reopens it. With no project selected, the sidebar is always open.
 - Project view, top to bottom: project name (with an open-in-CAI icon) → **Job dependencies** → **Jobs** table → **Job runs** table.
 - Dependency graph: hand-built SVG in `renderDeps()`. A job has at most one `parent_id`, so the dependencies form a set of trees, laid out left to right (depth = column, parents centred on their children). Each box has a status-coloured bar (last run status). Jobs without dependencies are shown as clickable tags under the graph. Clicking a job highlights it and its arrows, filters the runs table to that job and scrolls to it. The graph has a max height of 70vh and scrolls inside its box.
@@ -45,12 +51,10 @@ Local JSON routes used by the UI:
 - Run links and the project link stay.
 - The dependency graph is **not pinned/sticky** and **cannot be hidden**; it sits at the top and scrolls normally. (Both were tried earlier and the user removed them.)
 - The jobs table columns were tuned at the user's request (Script and Runtime wider, Type/Schedule narrower).
+- **Access stays as: `Remote-User` + one dedicated app key + per-visitor filtering** (2026-12-03). The login cookie was checked twice and never reaches the app. Letting users paste their own API key was offered and the user declined it.
 
 ## Testing
-There's no real CML workspace available here, so everything was verified against a mock:
-- `tests/mock_cml.py`: fake CML API on `127.0.0.1:9999` (expects `Authorization: Bearer testkey`). It covers projects with and without a slug, a dependency forest with standalone jobs, paginated runs, and usage records covering each matching case (by ID, by name+time, a different project with the same name, a relative URL, a job with no usage records).
-- Run it with: `python3 tests/mock_cml.py & CML_HOST=http://127.0.0.1:9999 CML_API_KEY=testkey python3.12 cml_jobs_ui.py`
-- UI checks were done with Playwright + Chrome (no JS errors, layout at 1400/1920 px with the sidebar open and closed).
+No real CML in dev; `uv run pytest` runs the app against `tests/mock_cml.py` (signed-out → empty 401, per-visitor project filtering, hidden → 404, run links). UI was earlier checked with Playwright + Chrome.
 
 ## Not yet checked against a real workspace
 - The exact format of usage `workload_url` and whether usage `id` equals the job run `id`. If links misbehave, look at `/api/projects/{id}/usage`.

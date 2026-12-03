@@ -1,0 +1,26 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+<meta charset="utf-8">
+<title>CML Jobs Browser</title>
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<link rel="stylesheet" href="static/app.css">
+</head>
+<body>
+<header>
+  <button id="toggle" title="Hide/show projects sidebar ( [ )" aria-label="Toggle projects sidebar" aria-expanded="true">
+    <svg width="16" height="16" viewBox="0 0 16 16" fill="none" stroke="currentColor" stroke-width="1.5">
+      <rect x="1.5" y="2.5" width="13" height="11" rx="1.5"/><line x1="6" y1="2.5" x2="6" y2="13.5"/>
+      <polyline points="11,6 9,8 11,10"/></svg>
+  </button>
+  <h1>CML Jobs Browser</h1><span class="host" id="host"></span></header>
+<div class="layout">
+  <aside>
+    <div class="search"><input id="search" placeholder="Search projects by name..." autofocus></div>
+    <ul id="projects"></ul>
+  </aside>
+  <main id="main"><p class="muted">Search for a project and select it to see its jobs and job runs.</p></main>
+</div>
+<script src="static/app.js"></script>
+</body>
+</html>

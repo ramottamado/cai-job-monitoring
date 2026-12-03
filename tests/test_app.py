@@ -1,0 +1,105 @@
+import json
+import threading
+import urllib.error
+import urllib.request
+from http.server import ThreadingHTTPServer
+
+import pytest
+
+import mock_cml
+from cml_jobs.config import Settings
+from cml_jobs.server import make_handler
+
+
+def serve(handler):
+    srv = ThreadingHTTPServer(("127.0.0.1", 0), handler)
+    threading.Thread(target=srv.serve_forever, daemon=True).start()
+    return srv
+
+
+@pytest.fixture(scope="module")
+def mock():
+    srv = serve(mock_cml.H)
+    yield f"http://127.0.0.1:{srv.server_port}"
+    srv.shutdown()
+
+
+def start_app(mock_url, **kw):
+    settings = Settings(base_url=mock_url, api_key="testkey", **kw)
+    return serve(make_handler(settings))
+
+
+@pytest.fixture(scope="module")
+def app(mock):
+    srv = start_app(mock)
+    yield f"http://127.0.0.1:{srv.server_port}"
+    srv.shutdown()
+
+
+def get(url, user=None):
+    headers = {"Remote-User": user} if user else {}
+    try:
+        with urllib.request.urlopen(urllib.request.Request(url, headers=headers)) as r:
+            return r.status, r.read()
+    except urllib.error.HTTPError as e:
+        return e.code, e.read()
+
+
+def project_ids(app, user):
+    status, body = get(app + "/api/projects", user)
+    assert status == 200
+    return sorted(p["id"] for p in json.loads(body)["projects"])
+
+
+@pytest.mark.parametrize("path", ["/", "/static/app.js", "/static/app.css", "/api/projects", "/api/config",
+                                  "/api/projects/p1/jobs", "/api/projects/p1/usage", "/nope"])
+def test_signed_out_sees_nothing(app, path):
+    assert get(app + path) == (401, b"")
+    assert get(app + path, user="  ") == (401, b"")
+
+
+def test_health_is_public(app):
+    assert get(app + "/health") == (200, b"ok")
+
+
+def test_owner_sees_own_and_public_projects(app):
+    assert get(app + "/", "ana")[0] == 200
+    assert get(app + "/static/app.js", "ana")[0] == 200
+    assert project_ids(app, "ana") == ["p1", "p2"]
+    status, body = get(app + "/api/projects/p1/jobs", "ana")
+    data = json.loads(body)
+    assert status == 200 and len(data["jobs"]) == 11 and data["runs"]
+    assert any(r["url_from_usage"] for r in data["runs"])
+    assert json.loads(get(app + "/api/config", "ana")[1])["user"] == "ana"
+
+
+def test_collaborator_sees_project(app):
+    assert project_ids(app, "carol") == ["p1", "p2"]
+    assert get(app + "/api/projects/p1/jobs", "carol")[0] == 200
+
+
+def test_outsider_sees_only_public(app):
+    assert project_ids(app, "eve") == ["p2"]
+    assert get(app + "/api/projects/p2/jobs", "eve")[0] == 200
+
+
+@pytest.mark.parametrize("path", ["/api/projects/p1/jobs", "/api/projects/p1/usage",
+                                  "/api/projects/p3/jobs", "/api/projects/p999/jobs"])
+def test_hidden_projects_look_missing(app, path):
+    status, body = get(app + path, "eve")
+    assert status == 404 and json.loads(body)["error"] == "Project not found"
+
+
+def test_raw_usage_only_for_this_project(app):
+    status, body = get(app + "/api/projects/p1/usage", "ana")
+    slugs = {r["project_info"]["slug"] for r in json.loads(body)["usage_response"]}
+    assert status == 200 and slugs == {"ana/fraud-model"}
+
+
+def test_server_key_mode_is_unfiltered(mock):
+    srv = start_app(mock, auth_mode="server-key")
+    url = f"http://127.0.0.1:{srv.server_port}"
+    try:
+        assert project_ids(url, None) == ["p1", "p2", "p3"]
+    finally:
+        srv.shutdown()

@@ -1,7 +1,9 @@
 import json, urllib.parse
 from http.server import BaseHTTPRequestHandler, ThreadingHTTPServer
 P=[{"id":"p1","name":"Fraud Model","slug":"fraud-model","owner":{"username":"ana"},"visibility":"private","description":"Fraud"},
-   {"id":"p2","name":"ETL Pipeline v2","owner":{"username":"budi"},"visibility":"public"}]
+   {"id":"p2","name":"ETL Pipeline v2","owner":{"username":"budi"},"visibility":"public"},
+   {"id":"p3","name":"Secret Research","slug":"dina/secret-research","owner":{"username":"dina"},"visibility":"private"}]
+COLLAB={"p1":["carol"],"p3":[]}
 def job(i,n,parent="",t=None,**k): return dict(id=i,name=n,script="pipelines/"+n+".py",runtime_identifier="docker.repository.cloudera.com/cloudera/cdsw/ml-runtime-jupyterlab-python3.10-standard:2024.02.1-b4",type=t or ("dependent" if parent else "manual"),parent_id=parent,cpu=1,memory=2,creator={"username":"ana"},**k)
 J={"p1":[job("j1","ingest-raw-transactions",t="cron",english_schedule="Every day at 02:00"),job("j2","clean","j1"),job("j3","feature-engineering","j2"),
   job("j4","train-fraud-model","j3"),job("j5","score","j4",paused=True),job("j6","weekly-report","j4"),job("j7","data-quality-checks","j2"),
@@ -14,7 +16,8 @@ def runs(j):
   "created_at":f"2026-11-{10+i:02d}T02:00:00Z","running_at":f"2026-11-{10+i:02d}T02:00:30Z","finished_at":"" if i%3==2 else f"2026-11-{10+i:02d}T02:12:05Z","creator":{"username":"ana"}} for i in range(5)]
 class H(BaseHTTPRequestHandler):
   def do_GET(s):
-    assert s.headers["Authorization"]=="Bearer testkey"
+    if s.headers.get("Authorization")!="Bearer testkey" and "sess=ok" not in (s.headers.get("Cookie") or ""):
+      s.send_response(401); s.send_header("Content-Type","application/json"); s.end_headers(); s.wfile.write(b'{"type":"auth.invalid","message":"Invalid auth token"}'); return
     u=urllib.parse.urlparse(s.path); qs=urllib.parse.parse_qs(u.query); parts=u.path.split("/")[3:]
     if parts==["usage"]:
       H_="https://ml-abc.example.cloudera.site"; recs=[]
@@ -38,10 +41,13 @@ class H(BaseHTTPRequestHandler):
     elif parts==["projects"]:
       f=json.loads(qs.get("search_filter",["{}"])[0]).get("name","")
       out={"projects":[p for p in P if f in p["name"]]}
-    elif len(parts)==2: out=next(p for p in P if p["id"]==parts[1])
-    elif len(parts)==3: out={"jobs":J[parts[1]]}
+    elif len(parts)==2:
+      out=next((p for p in P if p["id"]==parts[1]),None)
+      if out is None: s.send_response(404); s.end_headers(); s.wfile.write(b'{"message":"not found"}'); return
+    elif len(parts)==3 and parts[2]=="collaborators": out={"collaborators":[{"user":{"username":u},"permission":"write"} for u in COLLAB.get(parts[1],[])]}
+    elif len(parts)==3: out={"jobs":J.get(parts[1],[])}
     elif len(parts)==5:
       rs=runs(parts[3]); tok=int(qs.get("page_token",["0"])[0]); out={"job_runs":rs[tok:tok+3],"next_page_token":str(tok+3) if tok+3<len(rs) else ""}
     b=json.dumps(out).encode(); s.send_response(200); s.send_header("Content-Type","application/json"); s.end_headers(); s.wfile.write(b)
   def log_message(s,*a): pass
-ThreadingHTTPServer(("127.0.0.1",9999),H).serve_forever()
+if __name__=="__main__": ThreadingHTTPServer(("127.0.0.1",9999),H).serve_forever()
