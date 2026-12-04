@@ -128,3 +128,16 @@ def test_role_needs_admin_field():
     from cml_jobs.auth import role_of
     assert role_of({"username": "x", "business_user": False}) is None  # non-admin key hides "admin"
     assert role_of({"admin": True, "business_user": True}) == "MLAdmin"
+
+
+def test_mladmin_sees_every_project(mock):
+    srv = start_app(mock, api_v1_key="v1key")
+    url = f"http://127.0.0.1:{srv.server_port}"
+    try:
+        assert project_ids(url, "ana") == ["p1", "p2", "p3"]       # MLAdmin: dina's private p3 too
+        assert get(url + "/api/projects/p3/jobs", "ana")[0] == 200
+        assert project_ids(url, "carol") == ["p1", "p2"]           # MLBusinessUser: still filtered
+        assert project_ids(url, "eve") == ["p2"]                   # MLUser: still filtered
+        assert get(url + "/api/projects/p3/jobs", "eve")[0] == 404
+    finally:
+        srv.shutdown()

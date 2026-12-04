@@ -10,8 +10,9 @@ every result to projects the visitor owns, collaborates on directly, or that are
 Access granted only through a team is not recognised (fail closed).
 
 Optionally (``CML_API_V1_KEY``, an MLAdmin's API v1 key) the visitor's site role is looked up
-for display: API v2 has no role data, and API v1 only shows ``admin`` to an admin's key.
-The role does not change what the visitor may see.
+: API v2 has no role data, and API v1 only shows ``admin`` to an admin's key.
+An MLAdmin visitor sees every project, private ones included (as far as ``CML_API_KEY`` reaches:
+it must be an admin's v2 key for that).
 """
 
 from __future__ import annotations
@@ -42,7 +43,12 @@ def role_of(user: dict) -> str | None:
 @dataclass(frozen=True)
 class Viewer:
     username: str
-    unrestricted: bool = False  # server-key mode (local use): no per-visitor filtering
+    unrestricted: bool = False  # MLAdmin, or server-key mode (local use): no per-visitor filtering
+    role: str | None = None
+
+    @property
+    def is_admin(self) -> bool:
+        return self.role == ADMIN
 
 
 class AccessControl:
@@ -61,7 +67,10 @@ class AccessControl:
         if self.settings.auth_mode == "server-key":
             return Viewer("", unrestricted=True)
         username = (headers.get(USER_HEADER) or "").strip()
-        return Viewer(username) if username else None
+        if not username:
+            return None
+        role = self.role(username)
+        return Viewer(username, unrestricted=role == ADMIN, role=role)
 
     def _collaborators(self, project_id: str) -> frozenset[str]:
         now = time.monotonic()
@@ -85,24 +94,26 @@ class AccessControl:
         return viewer.username in self._collaborators(project.get("id", ""))
 
     def visible(self, viewer: Viewer, projects: list[dict]) -> list[dict]:
+        if viewer.unrestricted:
+            return projects
         with ThreadPoolExecutor(max_workers=8) as pool:
             allowed = list(pool.map(lambda p: self.can_see(viewer, p), projects))
         return [p for p, ok in zip(projects, allowed) if ok]
 
-    def role(self, viewer: Viewer) -> str | None:
+    def role(self, username: str) -> str | None:
         """MLAdmin / MLBusinessUser / MLUser, or None when unknown or not configured. Cached."""
-        if self.v1_client is None or not viewer.username:
+        if self.v1_client is None or not username:
             return None
         now = time.monotonic()
-        hit = self._role_cache.get(viewer.username)
+        hit = self._role_cache.get(username)
         if hit and hit[0] > now:
             return hit[1]
         try:
-            role = role_of(self.v1_client.get(f"/api/v1/users/{q(viewer.username)}"))
+            role = role_of(self.v1_client.get(f"/api/v1/users/{q(username)}"))
         except ApiError as e:
-            print(f"[role] {viewer.username}: {e}", file=sys.stderr, flush=True)
+            print(f"[role] {username}: {e}", file=sys.stderr, flush=True)
             role = None
         if len(self._role_cache) > 2000:
             self._role_cache = {k: v for k, v in self._role_cache.items() if v[0] > now}
-        self._role_cache[viewer.username] = (now + self.settings.role_cache_seconds, role)
+        self._role_cache[username] = (now + self.settings.role_cache_seconds, role)
         return role

@@ -14,11 +14,17 @@ from .client import ApiError, CmlClient, q
 
 def search_projects(access: AccessControl, viewer: Viewer, term: str) -> dict:
     params = {"sort": "name", "include_public_projects": "true"}
-    if access.settings.include_all_projects:
-        params["include_all_projects"] = "true"
     if term:
         params["search_filter"] = json.dumps({"name": term})
-    projects = access.client.get_all("/api/v2/projects", "projects", params, limit=200)
+    if access.settings.include_all_projects or viewer.is_admin:
+        try:
+            projects = access.client.get_all("/api/v2/projects", "projects",
+                                             {**params, "include_all_projects": "true"}, limit=200)
+        except ApiError as e:  # key is not an admin's: fall back to what it can list
+            print(f"[projects] include_all_projects refused, falling back: {e}", file=sys.stderr, flush=True)
+            projects = access.client.get_all("/api/v2/projects", "projects", params, limit=200)
+    else:
+        projects = access.client.get_all("/api/v2/projects", "projects", params, limit=200)
     projects = access.visible(viewer, projects)
     return {
         "projects": [
