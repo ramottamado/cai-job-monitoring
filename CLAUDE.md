@@ -35,7 +35,6 @@ Local JSON routes used by the UI:
 | `/` | the UI |
 | `/api/projects?q=` | project search |
 | `/api/projects/{id}/jobs` | project + jobs + runs + links (one call) |
-| `/api/projects/{id}/usage` | raw usage records (debug) |
 | `/api/config` | configured host + signed-in username + role (or null) |
 | `/health` | liveness, no auth (polling endpoint) |
 
@@ -62,6 +61,6 @@ No real CML in dev; `uv run pytest` runs the app against `tests/mock_cml.py` (si
 UI check (headless Chromium via Playwright, kept out of the project): the runtime image lacks Chromium's system libraries and there's no root. What works: `uv run --no-project --with playwright python -m playwright install chromium-headless-shell` with `PLAYWRIGHT_BROWSERS_PATH` in a temp dir; `apt-get download` the libs (libnspr4 libnss3 libatk1.0-0t64 libatk-bridge2.0-0t64 libxcomposite1 libxdamage1 libatspi2.0-0t64) using `-o Dir::State::Lists=<tmp> -o Dir::Cache=<tmp> -o Debug::NoLocking=1` after an `apt-get update` with the same options (the image's internal mirror doesn't resolve, archive.ubuntu.com does); `dpkg-deb -x` them and set `LD_LIBRARY_PATH`. Run the app locally with `env -u CDSW_APP_PORT CML_PORT=8101` and send `Remote-User: ana` via `extra_http_headers`. Last checked 2026-12-03 at 1400/1920 px, sidebar open and collapsed: no JS errors.
 
 ## Not yet checked against a real workspace
-- The exact format of usage `workload_url` and whether usage `id` equals the job run `id`. If links misbehave, look at `/api/projects/{id}/usage`.
+- The exact format of usage `workload_url` and whether usage `id` equals the job run `id`. If links misbehave, call `/api/v2/usage` directly (the app's raw-usage debug route was removed at the user's request, 2026-12-04: don't re-add it to the public app).
 - Whether `/api/v2/usage` needs extra permissions. On error, the app falls back to constructed links and prints a `[links]` line to stderr.
 - Whether the `project_name` search filter matches exactly or by substring. Matching by run ID makes this safe either way.

@@ -87,17 +87,16 @@ def test_outsider_sees_only_public(app):
     assert get(app + "/api/projects/p2/jobs", "eve")[0] == 200
 
 
-@pytest.mark.parametrize("path", ["/api/projects/p1/jobs", "/api/projects/p1/usage",
+@pytest.mark.parametrize("path", ["/api/projects/p1/jobs",
                                   "/api/projects/p3/jobs", "/api/projects/p999/jobs"])
 def test_hidden_projects_look_missing(app, path):
     status, body = get(app + path, "eve")
     assert status == 404 and json.loads(body)["error"] == "Project not found"
 
 
-def test_raw_usage_only_for_this_project(app):
+def test_usage_debug_route_is_gone(app):
     status, body = get(app + "/api/projects/p1/usage", "ana")
-    slugs = {r["project_info"]["slug"] for r in json.loads(body)["usage_response"]}
-    assert status == 200 and slugs == {"ana/fraud-model"}
+    assert status == 404 and json.loads(body)["error"] == "Not found"
 
 
 def test_server_key_mode_is_unfiltered(mock):

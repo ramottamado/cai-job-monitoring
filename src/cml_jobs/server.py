@@ -11,7 +11,7 @@ from pathlib import Path
 from .auth import AccessControl
 from .client import ApiError
 from .config import Settings
-from .projects import fetch_usage, get_project, project_jobs, search_projects
+from .projects import get_project, project_jobs, search_projects
 
 STATIC = Path(__file__).parent / "static"
 STATIC_FILES = {
@@ -62,12 +62,6 @@ def make_handler(settings: Settings) -> type[BaseHTTPRequestHandler]:
                 elif len(parts) == 4 and parts[:2] == ["api", "projects"] and parts[3] == "jobs":
                     project = get_project(access, viewer, urllib.parse.unquote(parts[2]))
                     self._json(200, project_jobs(access.client, project))
-                elif len(parts) == 4 and parts[:2] == ["api", "projects"] and parts[3] == "usage":
-                    project = get_project(access, viewer, urllib.parse.unquote(parts[2]))
-                    slug = (project.get("slug") or "").split("/")[-1]
-                    records = [r for r in fetch_usage(access.client, project)
-                               if ((r.get("project_info") or {}).get("slug") or "").split("/")[-1] == slug]
-                    self._json(200, {"usage_response": records})
                 elif parts == ["api", "config"]:
                     self._json(200, {"host": settings.base_url, "user": viewer.username,
                                      "role": viewer.role})
