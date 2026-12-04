@@ -51,8 +51,15 @@ document.addEventListener("keydown", (e) => {
   }
 });
 
+const ROLE_VARIANT = {MLAdmin: "text-bg-danger", MLBusinessUser: "text-bg-info", MLUser: "text-bg-secondary"};
 getJSON("api/config").then(c => {
   $("#host").textContent = (c.host || "CML_HOST not set") + (c.user ? " · signed in as " + c.user : "");
+  if (c.role) {
+    const role = $("#role");
+    role.textContent = c.role;
+    role.className = "badge rounded-pill flex-shrink-0 " + (ROLE_VARIANT[c.role] || "text-bg-secondary");
+    role.hidden = false;
+  }
 }).catch(() => {});
 
 // ---- project search ----

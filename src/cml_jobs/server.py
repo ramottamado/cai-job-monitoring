@@ -69,7 +69,8 @@ def make_handler(settings: Settings) -> type[BaseHTTPRequestHandler]:
                                if ((r.get("project_info") or {}).get("slug") or "").split("/")[-1] == slug]
                     self._json(200, {"usage_response": records})
                 elif parts == ["api", "config"]:
-                    self._json(200, {"host": settings.base_url, "user": viewer.username})
+                    self._json(200, {"host": settings.base_url, "user": viewer.username,
+                                     "role": access.role(viewer)})
                 else:
                     self._json(404, {"error": "Not found"})
             except ApiError as e:

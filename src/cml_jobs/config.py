@@ -45,6 +45,9 @@ class Settings:
     api_key: str = ""  # dedicated CAI API v2 key the app calls CAI with (CML_API_KEY)
     include_all_projects: bool = False  # set for an admin key to search beyond its own projects
     access_cache_seconds: int = 60
+    # optional MLAdmin's API v1 (legacy) key, only to look up each visitor's role (CML_API_V1_KEY)
+    api_v1_key: str = ""
+    role_cache_seconds: int = 300
     ssl_context: ssl.SSLContext = field(default_factory=ssl.create_default_context, compare=False)
 
     @classmethod
@@ -63,5 +66,6 @@ class Settings:
             auth_mode=mode,
             api_key=key,
             include_all_projects=os.environ.get("CML_INCLUDE_ALL_PROJECTS", "").lower() in ("1", "true", "yes"),
+            api_v1_key=os.environ.get("CML_API_V1_KEY", "").strip(),
             ssl_context=_ssl_context(),
         )

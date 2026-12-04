@@ -13,7 +13,7 @@ uv sync
 CML_AUTH_MODE=server-key CML_HOST=https://<cai-domain> CML_API_KEY=<key> uv run cml-jobs   # local, http://127.0.0.1:8100
 uv run pytest
 ```
-Env: `CML_API_KEY` (required: the app's dedicated API v2 key, set on the CAI app as a secret), `CML_HOST` (falls back to `CDSW_API_URL`/`CDSW_DOMAIN`), `CML_AUTH_MODE` (`proxy-user` default | `server-key` for local use), `CML_INCLUDE_ALL_PROJECTS` (true only for an admin key), `CML_VERIFY_SSL`, `CML_CA_BUNDLE`, `CML_MAX_RUNS`, `CML_USAGE_LIMIT`, port from `CDSW_APP_PORT` / `CML_PORT` (default 8100).
+Env: `CML_API_KEY` (required: the app's dedicated API v2 key, set on the CAI app as a secret), `CML_HOST` (falls back to `CDSW_API_URL`/`CDSW_DOMAIN`), `CML_AUTH_MODE` (`proxy-user` default | `server-key` for local use), `CML_INCLUDE_ALL_PROJECTS` (true only for an admin key), `CML_API_V1_KEY` (optional, an MLAdmin's v1 key: shows the visitor's role), `CML_VERIFY_SSL`, `CML_CA_BUNDLE`, `CML_MAX_RUNS`, `CML_USAGE_LIMIT`, port from `CDSW_APP_PORT` / `CML_PORT` (default 8100).
 
 ## Public app + auth (important)
 The CAI app has `bypass_authentication: true`, so the app checks login itself (`auth.py`):
@@ -36,7 +36,7 @@ Local JSON routes used by the UI:
 | `/api/projects?q=` | project search |
 | `/api/projects/{id}/jobs` | project + jobs + runs + links (one call) |
 | `/api/projects/{id}/usage` | raw usage records (debug) |
-| `/api/config` | configured host + signed-in username |
+| `/api/config` | configured host + signed-in username + role (or null) |
 | `/health` | liveness, no auth (polling endpoint) |
 
 **Frontend** (vanilla JS in `static/`, styled with **Bootstrap 5.3.9 CSS**):
@@ -53,7 +53,7 @@ Local JSON routes used by the UI:
 - Run links and the project link stay.
 - The dependency graph is **not pinned/sticky** and **cannot be hidden**; it sits at the top and scrolls normally. (Both were tried earlier and the user removed them.)
 - The jobs table columns were tuned at the user's request (Script and Runtime wider, Type/Schedule narrower).
-- **No role detection (MLAdmin / MLUser / MLBusinessUser)**: the user dropped it (2026-12-03). What was found: API v2 user objects hold only username/name/email; `Remote-User-Perm` is the visitor's permission on the app's project (`RW` for an MLAdmin), not the role; the API v1 user record (`/api/v1/users/{name}`, Basic auth with a v1 key) has `business_user` (MLBusinessUser detectable) but no admin flag as seen by a non-admin key. Admin-only endpoints were not tried.
+- **Role detection (MLAdmin / MLUser / MLBusinessUser) is built in, display only** (2026-12-04). Optional `CML_API_V1_KEY` = an **MLAdmin's v1 (legacy) API key**, sent as the Basic-auth username. `AccessControl.role()` calls `GET /api/v1/users/{Remote-User}` (cached 300 s, failures cached too and logged as `[role]`): `admin` true → MLAdmin, else `business_user` true → MLBusinessUser, else MLUser. With a non-admin key the `admin` field is absent → role `None` (never guess MLUser). `/api/config` returns `role`; the navbar shows it as a badge. The role does **not** change which projects a visitor sees. No business users on the workspace yet, so that branch is only tested against the mock. `Remote-User-Perm` is the permission on the app's project, not the role; API v2 has no role data.
 - **Access stays as: `Remote-User` + one dedicated app key + per-visitor filtering** (2026-12-03). The login cookie was checked twice and never reaches the app. Letting users paste their own API key was offered and the user declined it.
 
 ## Testing

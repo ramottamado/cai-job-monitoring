@@ -73,7 +73,8 @@ def test_owner_sees_own_and_public_projects(app):
     data = json.loads(body)
     assert status == 200 and len(data["jobs"]) == 11 and data["runs"]
     assert any(r["url_from_usage"] for r in data["runs"])
-    assert json.loads(get(app + "/api/config", "ana")[1])["user"] == "ana"
+    config = json.loads(get(app + "/api/config", "ana")[1])
+    assert config["user"] == "ana" and config["role"] is None  # no v1 key configured
 
 
 def test_collaborator_sees_project(app):
@@ -106,3 +107,24 @@ def test_server_key_mode_is_unfiltered(mock):
         assert project_ids(url, None) == ["p1", "p2", "p3"]
     finally:
         srv.shutdown()
+
+
+@pytest.mark.parametrize("v1_key, user, role", [
+    ("v1key", "ana", "MLAdmin"), ("v1key", "carol", "MLBusinessUser"), ("v1key", "eve", "MLUser"),
+    ("v1key", "nobody", None),   # unknown user: no role, page still works
+    ("wrong", "ana", None),      # rejected key: no role, page still works
+])
+def test_role_from_api_v1(mock, v1_key, user, role):
+    srv = start_app(mock, api_v1_key=v1_key)
+    url = f"http://127.0.0.1:{srv.server_port}"
+    try:
+        status, body = get(url + "/api/config", user)
+        assert status == 200 and json.loads(body)["role"] == role
+    finally:
+        srv.shutdown()
+
+
+def test_role_needs_admin_field():
+    from cml_jobs.auth import role_of
+    assert role_of({"username": "x", "business_user": False}) is None  # non-admin key hides "admin"
+    assert role_of({"admin": True, "business_user": True}) == "MLAdmin"

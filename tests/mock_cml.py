@@ -14,8 +14,16 @@ def runs(j):
   if j in ("j5","j10"): return []
   return [{"id":f"{j}-r{i}","job_id":j,"project_id":"p1","status":["ENGINE_SUCCEEDED","ENGINE_FAILED","ENGINE_RUNNING","ENGINE_STOPPED"][(i+int(j[1:]))%4],
   "created_at":f"2026-11-{10+i:02d}T02:00:00Z","running_at":f"2026-11-{10+i:02d}T02:00:30Z","finished_at":"" if i%3==2 else f"2026-11-{10+i:02d}T02:12:05Z","creator":{"username":"ana"}} for i in range(5)]
+V1USERS={"ana":{"username":"ana","admin":True,"business_user":False},
+         "carol":{"username":"carol","admin":False,"business_user":True},
+         "eve":{"username":"eve","admin":False,"business_user":False}}
+V1AUTH="Basic "+__import__("base64").b64encode(b"v1key:").decode()
 class H(BaseHTTPRequestHandler):
   def do_GET(s):
+    if s.path.startswith("/api/v1/"):
+      name=s.path.split("/")[-1]; ok=s.headers.get("Authorization")==V1AUTH
+      code,out=(401,{"message":"Unauthorized"}) if not ok else (200,V1USERS[name]) if name in V1USERS else (404,{"message":"not found"})
+      b=json.dumps(out).encode(); s.send_response(code); s.send_header("Content-Type","application/json"); s.end_headers(); s.wfile.write(b); return
     if s.headers.get("Authorization")!="Bearer testkey" and "sess=ok" not in (s.headers.get("Cookie") or ""):
       s.send_response(401); s.send_header("Content-Type","application/json"); s.end_headers(); s.wfile.write(b'{"type":"auth.invalid","message":"Invalid auth token"}'); return
     u=urllib.parse.urlparse(s.path); qs=urllib.parse.parse_qs(u.query); parts=u.path.split("/")[3:]
