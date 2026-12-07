@@ -60,6 +60,7 @@ The application is created with **public access** (`bypass_authentication: true`
 | `CML_CA_BUNDLE` | (system CAs) | CA bundle file for a private certificate authority |
 | `CML_MAX_RUNS` | `500` | Most runs loaded per job |
 | `CML_USAGE_LIMIT` | `5000` | Most usage records read when matching runs to their CAI links |
+| `CML_LOG_LEVEL` | `INFO` | Log level (`DEBUG`, `INFO`, `WARNING`, `ERROR`). At `INFO`, every request is logged with the visitor's username |
 | `CDSW_APP_PORT` / `CML_PORT` | `8100` | Port to listen on |
 
 ## Tests

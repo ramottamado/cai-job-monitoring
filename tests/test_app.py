@@ -1,4 +1,6 @@
 import json
+import logging
+import re
 import threading
 import urllib.error
 import urllib.request
@@ -150,12 +152,31 @@ def test_project_job_counts(app):
     assert {p["id"]: p["job_count"] for p in json.loads(body)["projects"]} == {"p1": 11, "p2": 2}
 
 
-def test_request_log_names_visitor_and_skips_health(app, capfd):
-    capfd.readouterr()
+def test_request_log_names_visitor_and_skips_health(app, caplog):
+    caplog.set_level(logging.INFO, logger="cml_jobs")
     get(app + "/health")
     get(app + "/api/config", "ana")
     get(app + "/api/projects?q=fraud")
-    log = capfd.readouterr().err
-    assert "/health" not in log
-    assert 'ana "GET /api/config HTTP/1.1" 200' in log
-    assert '- "GET /api/projects?q=fraud HTTP/1.1" 401' in log
+    lines = [(r.name, r.levelname, r.getMessage()) for r in caplog.records if r.name == "cml_jobs.request"]
+    assert not any("/health" in m for _, _, m in lines)
+    assert ("cml_jobs.request", "INFO", 'ana "GET /api/config HTTP/1.1" 200') in lines
+    assert ("cml_jobs.request", "INFO", '- "GET /api/projects?q=fraud HTTP/1.1" 401') in lines
+
+
+def test_log_format():
+    from cml_jobs.server import LOG_DATEFMT, LOG_FORMAT
+    record = logging.LogRecord("cml_jobs.links", logging.WARNING, __file__, 1, "usage API %s", ("down",), None)
+    line = logging.Formatter(LOG_FORMAT, LOG_DATEFMT).format(record)
+    assert re.fullmatch(r"\[\d{4}-\d\d-\d\d \d\d:\d\d:\d\d\] WARNING cml_jobs.links: usage API down", line)
+
+
+def test_malformed_request_is_logged_without_traceback(app, caplog, capfd):
+    import socket
+    caplog.set_level(logging.INFO, logger="cml_jobs")
+    host, port = app.removeprefix("http://").split(":")
+    with socket.create_connection((host, int(port))) as s:
+        s.sendall(b"BOGUS\r\n\r\n")
+        reply = b"".join(iter(lambda: s.recv(4096), b""))  # a one-word request line gets an HTTP/0.9 reply
+    assert b"Error code: 400" in reply
+    assert "Traceback" not in capfd.readouterr().err
+    assert any(r.name == "cml_jobs.request" and r.getMessage().endswith(" 400") for r in caplog.records)

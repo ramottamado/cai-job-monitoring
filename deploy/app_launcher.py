@@ -4,8 +4,17 @@ If the cml-jobs wheel is installed as a uv tool (uv tool install dist/cml_jobs-*
 Otherwise install the project's dependencies with uv and run it from source.
 Set CML_JOBS_FROM_SOURCE=1 to run from source even when the tool is installed.
 """
-import os, shutil, subprocess, sys
+import logging, os, shutil, subprocess, sys
 from pathlib import Path
+
+# same format as the app (cml_jobs.server.LOG_FORMAT); own handler, because the Jupyter kernel
+# CAI runs this in may have set up logging already
+log = logging.getLogger("cml_jobs.launcher")
+_handler = logging.StreamHandler(sys.stderr)
+_handler.setFormatter(logging.Formatter("[%(asctime)s] %(levelname)s %(name)s: %(message)s", "%Y-%m-%d %H:%M:%S"))
+log.addHandler(_handler)
+log.setLevel(logging.INFO)
+log.propagate = False
 
 port = os.environ.get("CDSW_APP_PORT") or sys.exit("CDSW_APP_PORT is not set: run this as a Cloudera AI Application.")
 env = {**os.environ}
@@ -28,22 +37,22 @@ def installed_tool() -> tuple[str, Path] | None:
         return version, exe
     # say why, so the app log explains a fall back to source
     said = " | ".join(line.strip() for line in (listing.stdout + listing.stderr).splitlines() if line.strip())
-    print(f"[launcher] no usable cml-jobs uv tool (uv={uv}, tool dir={tool_dir or '?'}, "
-          f"exe exists={exe.exists()}, uv tool list: {said or 'nothing'})", flush=True)
+    log.info("no usable cml-jobs uv tool (uv=%s, tool dir=%s, exe exists=%s, uv tool list: %s)",
+             uv, tool_dir or "?", exe.exists(), said or "nothing")
     return None
 
 
 tool = None if env.get("CML_JOBS_FROM_SOURCE", "").lower() in ("1", "true", "yes") else installed_tool()
 if tool:
     version, exe = tool
-    print(f"[launcher] running uv tool cml-jobs {version} ({exe})", flush=True)
+    log.info("running uv tool cml-jobs %s (%s)", version, exe)
     sys.exit(subprocess.run([str(exe)], env=env).returncode)
 
 root = Path(os.environ.get("PROJECT_ROOT", "/home/cdsw")) / "job-monitoring"   # fixed path, never __file__
 if not (root / "pyproject.toml").exists():
     sys.exit(f"cml-jobs is not installed as a uv tool and there is no source in {root}: "
              "run `uv tool install <path-or-URL-of-the-wheel>`, or check out the source there.")
-print(f"[launcher] running from source in {root}", flush=True)
+log.info("running from source in %s", root)
 rc = subprocess.run([uv, "sync", "--frozen", "--no-dev", "--inexact"], cwd=root, env=env).returncode
 if rc:
     sys.exit(rc)

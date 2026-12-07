@@ -3,8 +3,8 @@
 from __future__ import annotations
 
 import json
+import logging
 import re
-import sys
 import threading
 import time
 from concurrent.futures import ThreadPoolExecutor
@@ -12,6 +12,10 @@ from datetime import datetime, timezone
 
 from .auth import AccessControl, Viewer
 from .client import ApiError, CmlClient, q
+
+jobs_logger = logging.getLogger("cml_jobs.jobs")
+projects_logger = logging.getLogger("cml_jobs.projects")
+links_logger = logging.getLogger("cml_jobs.links")
 
 
 _JOB_COUNT_TTL = 60.0
@@ -29,7 +33,7 @@ def job_count(client: CmlClient, project_id: str) -> int | None:
     try:
         count = len(client.get_all(f"/api/v2/projects/{q(project_id)}/jobs", "jobs"))
     except ApiError as e:
-        print(f"[jobs] job count for project {project_id!r} failed: {e}", file=sys.stderr, flush=True)
+        jobs_logger.warning("job count for project %r failed: %s", project_id, e)
         count = None
     with _job_counts_lock:
         _job_counts[project_id] = (now, count)
@@ -45,7 +49,7 @@ def search_projects(access: AccessControl, viewer: Viewer, term: str, with_job_c
             projects = access.client.get_all("/api/v2/projects", "projects",
                                              {**params, "include_all_projects": "true"}, limit=200)
         except ApiError as e:  # key is not an admin's: fall back to what it can list
-            print(f"[projects] include_all_projects refused, falling back: {e}", file=sys.stderr, flush=True)
+            projects_logger.warning("include_all_projects refused, falling back: %s", e)
             projects = access.client.get_all("/api/v2/projects", "projects", params, limit=200)
     else:
         projects = access.client.get_all("/api/v2/projects", "projects", params, limit=200)
@@ -117,7 +121,7 @@ def usage_links(client: CmlClient, project: dict, jobs: list, all_runs: list) ->
         records = fetch_usage(client, project)
     except ApiError as e:
         out["note"] = f"usage API unavailable ({e}); using constructed links"
-        print(f"[links] {out['note']}", file=sys.stderr)
+        links_logger.warning("%s", out["note"])
         return out
 
     slug = (project.get("slug") or "").split("/")[-1]
@@ -157,7 +161,7 @@ def usage_links(client: CmlClient, project: dict, jobs: list, all_runs: list) ->
             break
 
     out["note"] = (f"usage API: {len(records)} records scanned, {len(out['runs'])}/{len(runs)} runs linked")
-    print(f"[links] project {project.get('name')!r}: {out['note']}", file=sys.stderr)
+    links_logger.info("project %r: %s", project.get("name"), out["note"])
     return out
 
 

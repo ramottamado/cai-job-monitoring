@@ -3,6 +3,8 @@
 from __future__ import annotations
 
 import json
+import logging
+import os
 import sys
 import urllib.parse
 from http.server import BaseHTTPRequestHandler, ThreadingHTTPServer
@@ -12,6 +14,25 @@ from .auth import USER_HEADER, AccessControl
 from .client import ApiError
 from .config import Settings
 from .projects import get_project, project_jobs, search_projects
+
+request_logger = logging.getLogger("cml_jobs.request")
+http_logger = logging.getLogger("cml_jobs.http")
+server_logger = logging.getLogger("cml_jobs.server")
+
+# one format for every line; deploy/app_launcher.py uses the same one
+LOG_FORMAT = "[%(asctime)s] %(levelname)s %(name)s: %(message)s"
+LOG_DATEFMT = "%Y-%m-%d %H:%M:%S"
+
+
+def setup_logging() -> None:
+    """Log to stderr (CAI's application log). Level from CML_LOG_LEVEL, default INFO."""
+    level = os.environ.get("CML_LOG_LEVEL", "INFO").upper()
+    valid = level in logging.getLevelNamesMapping()
+    logging.basicConfig(level=level if valid else "INFO", format=LOG_FORMAT, datefmt=LOG_DATEFMT,
+                        stream=sys.stderr)
+    if not valid:
+        server_logger.warning("CML_LOG_LEVEL=%r is not a log level; using INFO", level)
+
 
 STATIC = Path(__file__).parent / "static"
 STATIC_FILES = {
@@ -76,25 +97,28 @@ def make_handler(settings: Settings) -> type[BaseHTTPRequestHandler]:
         def log_request(self, code="-", size="-") -> None:
             """One line per request, starting with the visitor (Remote-User, or "-" if none).
             /health is not logged: CAI polls it constantly."""
-            if urllib.parse.urlparse(self.path).path.strip("/") == "health":
+            # a request too broken to parse has no .path (http.server still answers it with 400)
+            if urllib.parse.urlparse(getattr(self, "path", "")).path.strip("/") == "health":
                 return
-            user = (self.headers.get(USER_HEADER) or "").strip() if self.headers else ""
+            headers = getattr(self, "headers", None)
+            user = (headers.get(USER_HEADER) or "").strip() if headers else ""
             user = "".join(c if c.isprintable() and not c.isspace() else "?" for c in user[:64]) or "-"
-            self.log_message('%s "%s" %s %s', user, self.requestline, getattr(code, "value", code), size)
+            request_logger.info('%s "%s" %s', user, getattr(self, "requestline", ""), getattr(code, "value", code))
 
-        def log_message(self, fmt: str, *args) -> None:
-            sys.stderr.write(f"[{self.log_date_time_string()}] {fmt % args}\n")
+        def log_message(self, fmt: str, *args) -> None:  # http.server's own errors (bad requests etc.)
+            http_logger.warning(fmt, *args)
 
     return Handler
 
 
 def main() -> None:
+    setup_logging()
     settings = Settings.from_env()
     if not settings.base_url:
-        print("Warning: set CML_HOST (or run inside CAI).", file=sys.stderr)
+        server_logger.warning("CML_HOST is not set (and not running inside CAI)")
     server = ThreadingHTTPServer((settings.bind_host, settings.port), make_handler(settings))
-    print(f"CML Jobs Browser on http://{settings.bind_host}:{settings.port} "
-          f"(CML: {settings.base_url or 'not configured'}, auth: {settings.auth_mode})", flush=True)
+    server_logger.info("CML Jobs Browser on http://%s:%s (CML: %s, auth: %s)", settings.bind_host,
+                    settings.port, settings.base_url or "not configured", settings.auth_mode)
     try:
         server.serve_forever()
     except KeyboardInterrupt:

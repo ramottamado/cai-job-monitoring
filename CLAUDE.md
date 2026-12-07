@@ -13,7 +13,7 @@ uv sync
 CML_AUTH_MODE=server-key CML_HOST=https://<cai-domain> CML_API_KEY=<key> uv run cml-jobs   # local, http://127.0.0.1:8100
 uv run pytest
 ```
-Env: `CML_API_KEY` (required: the app's dedicated API v2 key, set on the CAI app as a secret), `CML_HOST` (falls back to `CDSW_API_URL`/`CDSW_DOMAIN`), `CML_AUTH_MODE` (`proxy-user` default | `server-key` for local use), `CML_INCLUDE_ALL_PROJECTS` (true only for an admin key), `CML_API_V1_KEY` (optional, an MLAdmin's v1 key: shows the visitor's role), `CML_VERIFY_SSL`, `CML_CA_BUNDLE`, `CML_MAX_RUNS`, `CML_USAGE_LIMIT`, port from `CDSW_APP_PORT` / `CML_PORT` (default 8100).
+Env: `CML_API_KEY` (required: the app's dedicated API v2 key, set on the CAI app as a secret), `CML_HOST` (falls back to `CDSW_API_URL`/`CDSW_DOMAIN`), `CML_AUTH_MODE` (`proxy-user` default | `server-key` for local use), `CML_INCLUDE_ALL_PROJECTS` (true only for an admin key), `CML_API_V1_KEY` (optional, an MLAdmin's v1 key: shows the visitor's role), `CML_VERIFY_SSL`, `CML_CA_BUNDLE`, `CML_MAX_RUNS`, `CML_USAGE_LIMIT`, `CML_LOG_LEVEL` (default INFO), port from `CDSW_APP_PORT` / `CML_PORT` (default 8100).
 
 ## Public app + auth (important)
 The CAI app has `bypass_authentication: true`, so the app checks login itself (`auth.py`):
@@ -38,7 +38,7 @@ Local JSON routes used by the UI:
 | `/api/config` | configured host + signed-in username + role (or null) |
 | `/health` | liveness, no auth (polling endpoint) |
 
-Request log (stderr, CAI app log): one line per request, `[date] <Remote-User or -> "GET /path HTTP/1.1" <status> -`; `/health` is not logged (CAI polls it).
+Logging: standard `logging`, set up once in `server.setup_logging()` (stderr = CAI app log; level from `CML_LOG_LEVEL`, default INFO, invalid → INFO + warning). Every line is `[YYYY-MM-DD HH:MM:SS] LEVEL <logger>: message` (`LOG_FORMAT`); loggers `cml_jobs.request` (INFO, `<Remote-User or -> "GET /path HTTP/1.1" <status>`; `/health` not logged), `.links`, `.jobs`, `.projects`, `.role`, `.http` (http.server's own errors), `.server`. The launcher logs as `cml_jobs.launcher` with the same format via its own handler (the Jupyter kernel may already have configured logging). `log_request` uses `getattr` for `path`/`headers`/`requestline`: a request too broken to parse has none of them.
 
 **Frontend** (vanilla JS in `static/`, styled with **Bootstrap 5.3.9 CSS**):
 - Bootstrap is vendored at `static/vendor/bootstrap.min.css` (+ `bootstrap.LICENSE`), checked against npm's sha512, source-map line removed. No CDN; Bootstrap JS is not used (the UI's own JS covers every interaction). To upgrade: fetch the npm tarball, verify `dist.integrity`, copy `dist/css/bootstrap.min.css`.

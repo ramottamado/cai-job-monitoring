@@ -18,7 +18,7 @@ it must be an admin's v2 key for that).
 from __future__ import annotations
 
 import base64
-import sys
+import logging
 import time
 from collections.abc import Mapping
 from concurrent.futures import ThreadPoolExecutor
@@ -26,6 +26,8 @@ from dataclasses import dataclass
 
 from .client import ApiError, CmlClient, q
 from .config import Settings
+
+role_logger = logging.getLogger("cml_jobs.role")
 
 USER_HEADER = "Remote-User"
 ADMIN, BUSINESS_USER, USER = "MLAdmin", "MLBusinessUser", "MLUser"
@@ -111,7 +113,7 @@ class AccessControl:
         try:
             role = role_of(self.v1_client.get(f"/api/v1/users/{q(username)}"))
         except ApiError as e:
-            print(f"[role] {username}: {e}", file=sys.stderr, flush=True)
+            role_logger.warning("%s: %s", username, e)
             role = None
         if len(self._role_cache) > 2000:
             self._role_cache = {k: v for k, v in self._role_cache.items() if v[0] > now}
