@@ -15,11 +15,14 @@ if not Path(uv).exists():
 
 
 def installed_tool() -> tuple[str, Path] | None:
-    """(version, executable) of the cml-jobs uv tool; None if it is not installed."""
-    listing = subprocess.run([uv, "tool", "list"], capture_output=True, text=True, env=env)
+    """(version, executable) of the cml-jobs uv tool; None if it is not installed.
+
+    uv is asked for plain output: CAI runs this launcher in a Jupyter kernel, which sets
+    FORCE_COLOR, and uv would otherwise wrap the tool folder and names in colour codes."""
+    listing = subprocess.run([uv, "--color", "never", "tool", "list"], capture_output=True, text=True, env=env)
     version = next((line.split()[1].lstrip("v") for line in listing.stdout.splitlines()
                     if line.startswith("cml-jobs v")), None)
-    tool_dir = subprocess.run([uv, "tool", "dir"], capture_output=True, text=True, env=env).stdout.strip()
+    tool_dir = subprocess.run([uv, "--color", "never", "tool", "dir"], capture_output=True, text=True, env=env).stdout.strip()
     exe = Path(tool_dir) / "cml-jobs" / "bin" / "cml-jobs"
     if version and exe.exists():
         return version, exe
