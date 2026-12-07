@@ -16,14 +16,18 @@ if not Path(uv).exists():
 
 def installed_tool() -> tuple[str, Path] | None:
     """(version, executable) of the cml-jobs uv tool; None if it is not installed."""
-    listing = subprocess.run([uv, "tool", "list"], capture_output=True, text=True, env=env).stdout
-    version = next((line.split()[1].lstrip("v") for line in listing.splitlines()
+    listing = subprocess.run([uv, "tool", "list"], capture_output=True, text=True, env=env)
+    version = next((line.split()[1].lstrip("v") for line in listing.stdout.splitlines()
                     if line.startswith("cml-jobs v")), None)
-    if not version:
-        return None
     tool_dir = subprocess.run([uv, "tool", "dir"], capture_output=True, text=True, env=env).stdout.strip()
     exe = Path(tool_dir) / "cml-jobs" / "bin" / "cml-jobs"
-    return (version, exe) if exe.exists() else None
+    if version and exe.exists():
+        return version, exe
+    # say why, so the app log explains a fall back to source
+    said = " | ".join(line.strip() for line in (listing.stdout + listing.stderr).splitlines() if line.strip())
+    print(f"[launcher] no usable cml-jobs uv tool (uv={uv}, tool dir={tool_dir or '?'}, "
+          f"exe exists={exe.exists()}, uv tool list: {said or 'nothing'})", flush=True)
+    return None
 
 
 tool = None if env.get("CML_JOBS_FROM_SOURCE", "").lower() in ("1", "true", "yes") else installed_tool()
