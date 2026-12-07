@@ -19,7 +19,8 @@ V1USERS={"ana":{"username":"ana","admin":True,"business_user":False},
          "eve":{"username":"eve","admin":False,"business_user":False}}
 V1AUTH="Basic "+__import__("base64").b64encode(b"v1key:").decode()
 class H(BaseHTTPRequestHandler):
-  def do_GET(s):
+  def do_GET(self):
+    s=self
     if s.path.startswith("/api/v1/"):
       name=s.path.split("/")[-1]; ok=s.headers.get("Authorization")==V1AUTH
       code,out=(401,{"message":"Unauthorized"}) if not ok else (200,V1USERS[name]) if name in V1USERS else (404,{"message":"not found"})
@@ -31,7 +32,7 @@ class H(BaseHTTPRequestHandler):
       H_="https://ml-abc.example.cloudera.site"; recs=[]
       f=json.loads(qs.get("search_filter",["{}"])[0])
       for j in J["p1"]:
-        n=int(j["id"][1:])
+        n=int(str(j["id"])[1:])
         if n in (7,): continue                        # j7: no usage records at all -> fallback links
         for r in runs(j["id"]):
           rid=r["id"]; num=1000+n
@@ -56,6 +57,8 @@ class H(BaseHTTPRequestHandler):
     elif len(parts)==3: out={"jobs":J.get(parts[1],[])}
     elif len(parts)==5:
       rs=runs(parts[3]); tok=int(qs.get("page_token",["0"])[0]); out={"job_runs":rs[tok:tok+3],"next_page_token":str(tok+3) if tok+3<len(rs) else ""}
+    else:
+      s.send_response(404); s.end_headers(); s.wfile.write(b'{"message":"not found"}'); return
     b=json.dumps(out).encode(); s.send_response(200); s.send_header("Content-Type","application/json"); s.end_headers(); s.wfile.write(b)
-  def log_message(s,*a): pass
+  def log_message(self, format, *args): pass
 if __name__=="__main__": ThreadingHTTPServer(("127.0.0.1",9999),H).serve_forever()

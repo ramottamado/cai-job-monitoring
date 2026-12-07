@@ -20,9 +20,9 @@ from __future__ import annotations
 import base64
 import logging
 import time
-from collections.abc import Mapping
 from concurrent.futures import ThreadPoolExecutor
 from dataclasses import dataclass
+from typing import Protocol
 
 from .client import ApiError, CmlClient, q
 from .config import Settings
@@ -40,6 +40,12 @@ def role_of(user: dict) -> str | None:
     if user.get("admin"):
         return ADMIN
     return BUSINESS_USER if user.get("business_user") else USER
+
+
+class Headers(Protocol):
+    """Request headers: http.server's HTTPMessage in the app, a plain dict in tests."""
+
+    def get(self, name: str, /) -> str | None: ...
 
 
 @dataclass(frozen=True)
@@ -64,7 +70,7 @@ class AccessControl:
             self.v1_client = CmlClient(settings, {"Authorization": f"Basic {token}"})
         self._role_cache: dict[str, tuple[float, str | None]] = {}
 
-    def viewer(self, headers: Mapping[str, str]) -> Viewer | None:
+    def viewer(self, headers: Headers) -> Viewer | None:
         """The signed-in visitor, or None (not signed in to CAI)."""
         if self.settings.auth_mode == "server-key":
             return Viewer("", unrestricted=True)

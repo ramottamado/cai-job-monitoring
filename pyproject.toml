@@ -11,7 +11,10 @@ dependencies = []
 cml-jobs = "cml_jobs.server:main"
 
 [dependency-groups]
-dev = ["pytest>=8.0"]
+dev = [
+    "pyright>=1.1.414",
+    "pytest>=8.0",
+]
 
 [build-system]
 requires = ["hatchling"]
@@ -23,3 +26,11 @@ packages = ["src/cml_jobs"]
 [tool.pytest.ini_options]
 testpaths = ["tests"]
 pythonpath = ["src", "tests"]
+
+[tool.pyright]
+include = ["src", "tests", "deploy"]
+pythonVersion = "3.12"
+typeCheckingMode = "standard"
+venvPath = "."
+venv = ".venv"
+extraPaths = ["src", "tests"]

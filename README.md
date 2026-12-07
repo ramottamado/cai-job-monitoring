@@ -63,10 +63,17 @@ The application is created with **public access** (`bypass_authentication: true`
 | `CML_LOG_LEVEL` | `INFO` | Log level (`DEBUG`, `INFO`, `WARNING`, `ERROR`). At `INFO`, every request is logged with the visitor's username |
 | `CDSW_APP_PORT` / `CML_PORT` | `8100` | Port to listen on |
 
-## Tests
+## Tests and type checks
 
 ```bash
 uv run pytest
+uv run pyright
+```
+
+Pyright is the type checker that VS Code's Pylance uses, configured in `pyproject.toml`. To run the lockfile check, Pyright and the tests before every commit, enable the repo's hook once per clone:
+
+```bash
+git config core.hooksPath .githooks
 ```
 
 The tests start the app against `tests/mock_cml.py`, a fake CAI API, and check the login gate, per-visitor project filtering, role detection, run links and the static files.

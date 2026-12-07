@@ -105,8 +105,8 @@ def make_handler(settings: Settings) -> type[BaseHTTPRequestHandler]:
             user = "".join(c if c.isprintable() and not c.isspace() else "?" for c in user[:64]) or "-"
             request_logger.info('%s "%s" %s', user, getattr(self, "requestline", ""), getattr(code, "value", code))
 
-        def log_message(self, fmt: str, *args) -> None:  # http.server's own errors (bad requests etc.)
-            http_logger.warning(fmt, *args)
+        def log_message(self, format: str, *args) -> None:  # http.server's own errors (bad requests etc.)
+            http_logger.warning(format, *args)
 
     return Handler
 
