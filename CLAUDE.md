@@ -4,7 +4,7 @@ A small local web UI for the **Cloudera Machine Learning / Cloudera AI (CAI) API
 
 ## Layout (uv project, Python >=3.12, standard library only at runtime)
 - `src/cml_jobs/`: `config.py` (env settings), `client.py` (API v2 client), `auth.py` (visitor check), `projects.py` (projects/jobs/runs/usage links), `server.py` (HTTP), `static/` (index.html, app.css, app.js, `vendor/bootstrap.min.css`; relative URLs only)
-- `deploy/apps.json` + `deploy/app_launcher.py`: CAI Application (subdomain `jobs-browser`, public). Redeploy: commit files, `cai_apps.py restart jobs-browser`
+- `deploy/apps.json` + `deploy/app_launcher.py`: CAI Application (subdomain `jobs-browser`, public). Redeploy: commit (and push), then `cai_apps.py restart jobs-browser`: the app runs the project files in place, so saved files go live on restart even before they are committed
 - `tests/`: `mock_cml.py` (fake CML on :9999, expects `Bearer testkey`; projects p1 private/ana + collaborator carol, p2 public, p3 private/dina) and pytest tests
 
 ## Run
@@ -54,6 +54,12 @@ Local JSON routes used by the UI:
 - The jobs table columns were tuned at the user's request (Script and Runtime wider, Type/Schedule narrower).
 - **Role detection (MLAdmin / MLUser / MLBusinessUser) is built in** (2026-12-04). Optional `CML_API_V1_KEY` = an **MLAdmin's v1 (legacy) API key**, sent as the Basic-auth username. `AccessControl.role()` calls `GET /api/v1/users/{Remote-User}` (cached 300 s, failures cached too and logged as `[role]`): `admin` true → MLAdmin, else `business_user` true → MLBusinessUser, else MLUser. With a non-admin key the `admin` field is absent → role `None` (never guess MLUser). `/api/config` returns `role`; the navbar shows it as a badge. **MLAdmin visitors see every project and its jobs, private ones included** (user's request, 2026-12-04): their `Viewer` is unrestricted and the search adds `include_all_projects=true` (on error it falls back without it and logs `[projects]`). This only reaches as far as `CML_API_KEY` does, so that key must be an admin's v2 key for it to work (verified live 2026-12-04: the current key is, and an MLAdmin saw others' private projects). MLUser and MLBusinessUser stay filtered. No business users on the workspace yet, so that branch is only tested against the mock. `Remote-User-Perm` is the permission on the app's project, not the role; API v2 has no role data.
 - **Access stays as: `Remote-User` + one dedicated app key + per-visitor filtering** (2026-12-03). The login cookie was checked twice and never reaches the app. Letting users paste their own API key was offered and the user declined it.
+
+## Git
+- Repo on `main`, remote `origin` = `git@github.com:ramottamado/cai-job-monitoring.git` (SSH; github.com's ED25519 host key is in `~/.ssh/known_hosts`, checked against GitHub's published fingerprint). No `gh` CLI in the image.
+- Author/committer come from the session's `GIT_AUTHOR_*` / `GIT_COMMITTER_*` env vars (no `user.name`/`user.email` in git config).
+- **Every commit is SSH-signed** (repo-local config: `gpg.format ssh`, `commit.gpgsign true`, `user.signingkey key::<ed25519 key>` from the SSH agent at `SSH_AUTH_SOCK`). `git verify-commit` uses `gpg.ssh.allowedSignersFile` = `~/.config/git/allowed_signers`. For GitHub's "Verified" badge the key must be added to the account as a *signing* key.
+- History before 2026-12-07 was rebuilt from the earlier Claude Code session's transcript and file snapshots, one commit per task, dated when the work was done. Don't rewrite pushed history without asking.
 
 ## Testing
 No real CML in dev; `uv run pytest` runs the app against `tests/mock_cml.py` (signed-out → empty 401, per-visitor project filtering, hidden → 404, run links, static files).
