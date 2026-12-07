@@ -80,4 +80,4 @@ tests/          mock CAI API and pytest tests
 
 ## Licence
 
-No licence has been chosen for this project yet. Bootstrap is included under its own MIT licence (`src/cml_jobs/static/vendor/bootstrap.LICENSE`).
+[MIT](LICENSE). Bootstrap is included under its own MIT licence (`src/cml_jobs/static/vendor/bootstrap.LICENSE`).
