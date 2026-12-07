@@ -26,11 +26,17 @@ Then open http://127.0.0.1:8100. In `server-key` mode there is no login check: y
 
 ## Deploy as a CAI Application
 
-`deploy/apps.json` describes the application (subdomain `jobs-browser`), and `deploy/app_launcher.py` is its start script. The launcher runs `uv sync` and then starts the server on `CDSW_APP_PORT`. It expects the project to be checked out at `/home/cdsw/job-monitoring`.
+`deploy/apps.json` describes the application (subdomain `jobs-browser`), and `deploy/app_launcher.py` is its start script. The server listens on `CDSW_APP_PORT`. The launcher picks how to run it:
+
+- **Wheel installed as a uv tool** (`uv tool install dist/cml_jobs-*.whl`): it runs that. The tool has its own environment, separate from the project's `.venv`.
+- **No tool installed:** it runs `uv sync` and starts the app from source. This needs the project checked out at `/home/cdsw/job-monitoring`.
+- `CML_JOBS_FROM_SOURCE=1` on the application: runs from source even when the tool is installed.
+
+The launcher's first log line says which one it chose.
 
 1. Create the application from `deploy/apps.json`, for example with the `cai_apps.py create` script from the [ramottamado/skills](https://github.com/ramottamado/skills) `cai-apps` skill, or by hand in the CAI UI using the same settings.
 2. Set `CML_API_KEY` on the application as a secret: a dedicated API v2 key for the app.
-3. Start or restart the application. To deploy a change later, save the files in the project and restart the application.
+3. Start or restart the application. To deploy a change later: when running from source, save the files and restart; when running the tool, build the wheel (`uv build --wheel`), reinstall it with `uv tool install --force dist/cml_jobs-*.whl` and restart. Code changes are ignored until the tool is reinstalled. To go back to running from source, `uv tool uninstall cml-jobs` and restart.
 
 ### Who sees what
 
