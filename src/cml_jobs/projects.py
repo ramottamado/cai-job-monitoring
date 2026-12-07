@@ -5,6 +5,8 @@ from __future__ import annotations
 import json
 import re
 import sys
+import threading
+import time
 from concurrent.futures import ThreadPoolExecutor
 from datetime import datetime, timezone
 
@@ -12,7 +14,29 @@ from .auth import AccessControl, Viewer
 from .client import ApiError, CmlClient, q
 
 
-def search_projects(access: AccessControl, viewer: Viewer, term: str) -> dict:
+_JOB_COUNT_TTL = 60.0
+_job_counts: dict[str, tuple[float, int | None]] = {}
+_job_counts_lock = threading.Lock()
+
+
+def job_count(client: CmlClient, project_id: str) -> int | None:
+    """Number of jobs in a project (cached 60 s); None if the jobs can't be listed."""
+    now = time.monotonic()
+    with _job_counts_lock:
+        hit = _job_counts.get(project_id)
+    if hit and now - hit[0] < _JOB_COUNT_TTL:
+        return hit[1]
+    try:
+        count = len(client.get_all(f"/api/v2/projects/{q(project_id)}/jobs", "jobs"))
+    except ApiError as e:
+        print(f"[jobs] job count for project {project_id!r} failed: {e}", file=sys.stderr, flush=True)
+        count = None
+    with _job_counts_lock:
+        _job_counts[project_id] = (now, count)
+    return count
+
+
+def search_projects(access: AccessControl, viewer: Viewer, term: str, with_job_counts: bool = False) -> dict:
     params = {"sort": "name", "include_public_projects": "true"}
     if term:
         params["search_filter"] = json.dumps({"name": term})
@@ -26,6 +50,11 @@ def search_projects(access: AccessControl, viewer: Viewer, term: str) -> dict:
     else:
         projects = access.client.get_all("/api/v2/projects", "projects", params, limit=200)
     projects = access.visible(viewer, projects)
+    counts: dict = {}
+    if with_job_counts:
+        ids = [p.get("id") for p in projects if p.get("id")]
+        with ThreadPoolExecutor(max_workers=8) as pool:
+            counts = dict(zip(ids, pool.map(lambda pid: job_count(access.client, pid), ids)))
     return {
         "projects": [
             {
@@ -35,6 +64,7 @@ def search_projects(access: AccessControl, viewer: Viewer, term: str) -> dict:
                 "description": p.get("description", ""),
                 "visibility": p.get("visibility", ""),
                 "updated_at": p.get("updated_at", ""),
+                **({"job_count": counts.get(p.get("id"))} if with_job_counts else {}),
             }
             for p in projects
         ]

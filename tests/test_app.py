@@ -140,3 +140,11 @@ def test_mladmin_sees_every_project(mock):
         assert get(url + "/api/projects/p3/jobs", "eve")[0] == 404
     finally:
         srv.shutdown()
+
+
+def test_project_job_counts(app):
+    status, body = get(app + "/api/projects", "ana")
+    assert "job_count" not in json.loads(body)["projects"][0]  # plain search stays one call
+    status, body = get(app + "/api/projects?counts=1", "ana")
+    assert status == 200
+    assert {p["id"]: p["job_count"] for p in json.loads(body)["projects"]} == {"p1": 11, "p2": 2}

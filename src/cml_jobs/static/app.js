@@ -73,12 +73,30 @@ async function searchProjects() {
     $("#projects").innerHTML = projects.length ? projects.map(p => `
       <button type="button" data-id="${esc(p.id)}"
               class="list-group-item list-group-item-action py-2${p.id === activeProject ? " active" : ""}">
-        <div class="fw-semibold">${esc(p.name)}</div>
+        <div class="d-flex align-items-center gap-2">
+          <span class="fw-semibold text-truncate">${esc(p.name)}</span>
+          <span class="job-count badge rounded-pill text-bg-secondary ms-auto flex-shrink-0" hidden></span>
+        </div>
         <div class="small opacity-75">${esc(p.owner)} · ${esc(p.visibility)}</div>
       </button>`).join("") : `<div class="p-3 text-body-secondary">No projects found.</div>`;
+    if (projects.length) loadJobCounts(seq, term);
   } catch (e) {
     if (seq === searchSeq) $("#projects").innerHTML = `<div class="p-2">${alertBox(e.message)}</div>`;
   }
+}
+// job counts take one CAI call per project, so they are fetched after the list is shown
+async function loadJobCounts(seq, term) {
+  try {
+    const {projects} = await getJSON("api/projects?counts=1&q=" + encodeURIComponent(term));
+    if (seq !== searchSeq) return;
+    for (const p of projects) {
+      const badge = document.querySelector(`#projects [data-id="${CSS.escape(p.id)}"] .job-count`);
+      if (!badge || p.job_count == null) continue;
+      badge.textContent = p.job_count;
+      badge.title = `${p.job_count} job${p.job_count === 1 ? "" : "s"}`;
+      badge.hidden = false;
+    }
+  } catch { /* counts are optional */ }
 }
 $("#search").addEventListener("input", () => { clearTimeout(searchTimer); searchTimer = setTimeout(searchProjects, 300); });
 $("#projects").addEventListener("click", (e) => {

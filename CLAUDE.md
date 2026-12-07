@@ -33,7 +33,7 @@ Local JSON routes used by the UI:
 | Route | Purpose |
 |---|---|
 | `/` | the UI |
-| `/api/projects?q=` | project search |
+| `/api/projects?q=` | project search (`&counts=1` adds `job_count` per project: one jobs list per project, 8 threads, cached 60 s; `null` on error, logged as `[jobs]`) |
 | `/api/projects/{id}/jobs` | project + jobs + runs + links (one call) |
 | `/api/config` | configured host + signed-in username + role (or null) |
 | `/health` | liveness, no auth (polling endpoint) |
@@ -41,7 +41,7 @@ Local JSON routes used by the UI:
 **Frontend** (vanilla JS in `static/`, styled with **Bootstrap 5.3.9 CSS**):
 - Bootstrap is vendored at `static/vendor/bootstrap.min.css` (+ `bootstrap.LICENSE`), checked against npm's sha512, source-map line removed. No CDN; Bootstrap JS is not used (the UI's own JS covers every interaction). To upgrade: fetch the npm tarball, verify `dist.integrity`, copy `dist/css/bootstrap.min.css`.
 - Bootstrap components: navbar, list-group (projects), cards (each section), `table table-sm table-hover`, `form-select-sm`, pill badges (`text-bg-success/danger/primary/warning/secondary` by status), spinners, `alert-danger`. `app.css` holds only what Bootstrap lacks: the collapsible grid layout, the fixed jobs-table columns and the SVG graph. Graph/legend colours use Bootstrap's hex values (`VARIANT_HEX` in app.js).
-- Left sidebar: search with a 300 ms debounce. It can be collapsed with the header button or the `[` key; the collapsed state is saved in localStorage. The selected project is kept in the URL hash (`#<project_id>`) so a reload reopens it. With no project selected, the sidebar is always open.
+- Left sidebar: search with a 300 ms debounce. Each project shows its job count as a grey pill beside its name; the list renders first, then a second `counts=1` request fills the pills in. It can be collapsed with the header button or the `[` key; the collapsed state is saved in localStorage. The selected project is kept in the URL hash (`#<project_id>`) so a reload reopens it. With no project selected, the sidebar is always open.
 - Project view, top to bottom: project name (with an open-in-CAI icon) → **Job dependencies** → **Jobs** table → **Job runs** table.
 - Dependency graph: hand-built SVG in `renderDeps()`. A job has at most one `parent_id`, so the dependencies form a set of trees, laid out left to right (depth = column, parents centred on their children). Each box has a status-coloured bar (last run status). Jobs without dependencies are shown as clickable tags under the graph. Clicking a job highlights it and its arrows, filters the runs table to that job and scrolls to it. The graph has a max height of 70vh and scrolls inside its box.
 - Jobs table: `table-layout: fixed` with `<colgroup>` percentages (Name 15, Script 24, Type/Schedule 12, Resources 9, Runtime 22, Runs 5, Last run 13), min-width 980px. Long values are cut off with an ellipsis and shown in full on hover. "by <creator>" goes under the name; Runtime shows the image name, with the registry path below it in small grey text.

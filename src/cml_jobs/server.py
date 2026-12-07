@@ -58,7 +58,8 @@ def make_handler(settings: Settings) -> type[BaseHTTPRequestHandler]:
                     name, ctype = STATIC_FILES[path]
                     return self._send(200, (STATIC / name).read_bytes(), ctype)
                 if parts == ["api", "projects"]:
-                    self._json(200, search_projects(access, viewer, qs.get("q", [""])[0].strip()))
+                    self._json(200, search_projects(access, viewer, qs.get("q", [""])[0].strip(),
+                                                         with_job_counts=qs.get("counts", [""])[0] == "1"))
                 elif len(parts) == 4 and parts[:2] == ["api", "projects"] and parts[3] == "jobs":
                     project = get_project(access, viewer, urllib.parse.unquote(parts[2]))
                     self._json(200, project_jobs(access.client, project))
