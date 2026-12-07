@@ -8,7 +8,7 @@ import urllib.parse
 from http.server import BaseHTTPRequestHandler, ThreadingHTTPServer
 from pathlib import Path
 
-from .auth import AccessControl
+from .auth import USER_HEADER, AccessControl
 from .client import ApiError
 from .config import Settings
 from .projects import get_project, project_jobs, search_projects
@@ -72,6 +72,15 @@ def make_handler(settings: Settings) -> type[BaseHTTPRequestHandler]:
                 self._json(e.status if 400 <= e.status < 600 else 502, {"error": str(e)})
             except Exception as e:  # pragma: no cover
                 self._json(500, {"error": f"{type(e).__name__}: {e}"})
+
+        def log_request(self, code="-", size="-") -> None:
+            """One line per request, starting with the visitor (Remote-User, or "-" if none).
+            /health is not logged: CAI polls it constantly."""
+            if urllib.parse.urlparse(self.path).path.strip("/") == "health":
+                return
+            user = (self.headers.get(USER_HEADER) or "").strip() if self.headers else ""
+            user = "".join(c if c.isprintable() and not c.isspace() else "?" for c in user[:64]) or "-"
+            self.log_message('%s "%s" %s %s', user, self.requestline, getattr(code, "value", code), size)
 
         def log_message(self, fmt: str, *args) -> None:
             sys.stderr.write(f"[{self.log_date_time_string()}] {fmt % args}\n")

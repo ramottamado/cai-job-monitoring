@@ -148,3 +148,14 @@ def test_project_job_counts(app):
     status, body = get(app + "/api/projects?counts=1", "ana")
     assert status == 200
     assert {p["id"]: p["job_count"] for p in json.loads(body)["projects"]} == {"p1": 11, "p2": 2}
+
+
+def test_request_log_names_visitor_and_skips_health(app, capfd):
+    capfd.readouterr()
+    get(app + "/health")
+    get(app + "/api/config", "ana")
+    get(app + "/api/projects?q=fraud")
+    log = capfd.readouterr().err
+    assert "/health" not in log
+    assert 'ana "GET /api/config HTTP/1.1" 200' in log
+    assert '- "GET /api/projects?q=fraud HTTP/1.1" 401' in log

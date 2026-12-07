@@ -38,6 +38,8 @@ Local JSON routes used by the UI:
 | `/api/config` | configured host + signed-in username + role (or null) |
 | `/health` | liveness, no auth (polling endpoint) |
 
+Request log (stderr, CAI app log): one line per request, `[date] <Remote-User or -> "GET /path HTTP/1.1" <status> -`; `/health` is not logged (CAI polls it).
+
 **Frontend** (vanilla JS in `static/`, styled with **Bootstrap 5.3.9 CSS**):
 - Bootstrap is vendored at `static/vendor/bootstrap.min.css` (+ `bootstrap.LICENSE`), checked against npm's sha512, source-map line removed. No CDN; Bootstrap JS is not used (the UI's own JS covers every interaction). To upgrade: fetch the npm tarball, verify `dist.integrity`, copy `dist/css/bootstrap.min.css`.
 - Bootstrap components: navbar, list-group (projects), cards (each section), `table table-sm table-hover`, `form-select-sm`, pill badges (`text-bg-success/danger/primary/warning/secondary` by status), spinners, `alert-danger`. `app.css` holds only what Bootstrap lacks: the collapsible grid layout, the fixed jobs-table columns and the SVG graph. Graph/legend colours use Bootstrap's hex values (`VARIANT_HEX` in app.js).
