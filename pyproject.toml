@@ -1,6 +1,6 @@
 [project]
 name = "cml-jobs"
-version = "0.2.1"
+version = "0.2.2"
 description = "Local/CAI web UI to browse Cloudera AI (CML API v2) projects, jobs, dependencies and runs"
 requires-python = ">=3.12"
 license = "MIT"
