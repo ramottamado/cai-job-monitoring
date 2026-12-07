@@ -33,6 +33,9 @@ if tool:
     sys.exit(subprocess.run([str(exe)], env=env).returncode)
 
 root = Path(os.environ.get("PROJECT_ROOT", "/home/cdsw")) / "job-monitoring"   # fixed path, never __file__
+if not (root / "pyproject.toml").exists():
+    sys.exit(f"cml-jobs is not installed as a uv tool and there is no source in {root}: "
+             "run `uv tool install <path-or-URL-of-the-wheel>`, or check out the source there.")
 print(f"[launcher] running from source in {root}", flush=True)
 rc = subprocess.run([uv, "sync", "--frozen", "--no-dev", "--inexact"], cwd=root, env=env).returncode
 if rc:
